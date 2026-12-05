@@ -142,3 +142,39 @@ describe('不能放進自己子孫的子女區', () => {
     expect(z.map(q => q.key)).toEqual(['p:x']);
   });
 });
+
+describe('dropZones skipKeys', () => {
+  const pos = { a: { x: 0, y: 0 }, b: { x: 100, y: 0 }, s: { x: 300, y: 0 } };
+  const args = {
+    draggedId: 'k', couples: [{ id: 'ml-1', a: 'a', b: 'b' }], singles: ['s'],
+    posOf: id => pos[id], barYOf: () => 0, radius: 18,
+  };
+  it('跳過的區不出現，其他照給', () => {
+    expect(dropZones(args).map(z => z.key)).toEqual(['l:ml-1', 'p:s']);
+    expect(dropZones({ ...args, skipKeys: new Set(['l:ml-1']) }).map(z => z.key)).toEqual(['p:s']);
+    expect(dropZones({ ...args, skipKeys: new Set(['p:s']) }).map(z => z.key)).toEqual(['l:ml-1']);
+  });
+});
+
+describe('mergeChildLinks 同一個人掛在兩對父母底下', () => {
+  const lines = [
+    { id: 'ml-g1', type: 'marry', a: 'fa', b: 'mo' },
+    { id: 'pc-g1', type: 'pc', pa: 'fa', pb: 'mo', kids: ['c0', 'c1'] },
+  ];
+  const custom = [{ id: 'l_1', sourceId: 'mo', targetId: 'f_1', status: 'cohab' }];
+
+  it('主家系第二代也能掛到母親的第二段關係：兩條親子線並存，原本那條不動', () => {
+    const out = mergeChildLinks(lines, custom, [{ id: 'x', lineId: 'l_1', childId: 'c1' }], ['fa', 'mo', 'c0', 'c1', 'f_1']);
+    expect(out.find(l => l.id === 'pc-g1').kids).toEqual(['c0', 'c1']);
+    expect(out.find(l => l.id === 'pcx-l_1')).toMatchObject({ pa: 'mo', pb: 'f_1', kids: ['c1'] });
+  });
+  it('兩條線共用同一個孩子時，放進來的那條橫線往下挪，才分得出是兩對父母', () => {
+    const out = mergeChildLinks(lines, custom, [{ id: 'x', lineId: 'l_1', childId: 'c1' }], ['fa', 'mo', 'c0', 'c1', 'f_1']);
+    expect(out.find(l => l.id === 'pcx-l_1').barDrop).toBeGreaterThan(0);
+    expect(out.find(l => l.id === 'pc-g1').barDrop).toBeUndefined();
+  });
+  it('沒有人同時掛兩處時不挪', () => {
+    const out = mergeChildLinks(lines, custom, [{ id: 'x', lineId: 'l_1', childId: 'f_9' }], ['fa', 'mo', 'c0', 'c1', 'f_1', 'f_9']);
+    expect(out.find(l => l.id === 'pcx-l_1').barDrop).toBeUndefined();
+  });
+});

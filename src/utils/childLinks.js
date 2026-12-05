@@ -50,6 +50,13 @@ export const mergeChildLinks = (lines, customLinks = [], childLinks = [], nodeId
     }
     if (!pc.kids.includes(cl.childId)) pc.kids.push(cl.childId);
   });
+  /* 同一個人掛在兩對父母底下（表格決定的那對＋放進子女區的另一對）時，兩條
+     親子線的手足橫線會落在同一個高度、疊成一條，看不出是兩對父母。
+     放進來的那一組往下挪一點，跟第二對父母（barDrop）是同一招。 */
+  out.forEach(ln => {
+    if (ln.type !== 'pc' || !ln.isExt || !ln.id.startsWith('pcx-')) return;
+    if (ln.kids.some(k => out.some(o => o !== ln && o.type === 'pc' && o.kids.includes(k)))) ln.barDrop = 10;
+  });
   return out;
 };
 
@@ -99,19 +106,22 @@ export const ZONE_HIT = 18;
  *   barYOf(couple) — 那對夫妻的子女豎線從哪個高度接下去
  * 拖著的人自己，以及自己當中一員的夫妻，都不會出現放置區。
  * blocked 是拖著的人的子孫：放進子孫的子女區會變成自己的祖先，一律不給。
+ * skipKeys 是不必再給的區（key 同回傳的 key）：已經是他親生父母的那一格，
+ * 再放一次沒有意義。
  * 回傳 [{ key, x, y, target: { lineId } | { parentId } }]。
  */
-export const dropZones = ({ draggedId, couples = [], singles = [], posOf, barYOf, radius, blocked = new Set() }) => {
+export const dropZones = ({ draggedId, couples = [], singles = [], posOf, barYOf, radius, blocked = new Set(), skipKeys = new Set() }) => {
   const zones = [];
   couples.forEach(c => {
     if (c.a === draggedId || c.b === draggedId) return;
     if (blocked.has(c.a) || blocked.has(c.b)) return;
+    if (skipKeys.has(`l:${c.id}`)) return;
     const pa = posOf(c.a), pb = posOf(c.b);
     const y = Math.max(barYOf(c), Math.max(pa.y, pb.y) + radius) + ZONE_DY - radius / 2;
     zones.push({ key: `l:${c.id}`, x: (pa.x + pb.x) / 2, y, target: { lineId: c.id } });
   });
   singles.forEach(id => {
-    if (id === draggedId || blocked.has(id)) return;
+    if (id === draggedId || blocked.has(id) || skipKeys.has(`p:${id}`)) return;
     const p = posOf(id);
     zones.push({ key: `p:${id}`, x: p.x, y: p.y + radius + ZONE_DY - radius / 2, target: { parentId: id } });
   });

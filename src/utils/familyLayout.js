@@ -103,12 +103,30 @@ export const buildFamily = ({
       return { ...kc, g3, w, isMarried };
     });
     const kidsTotalW = kidUnits.reduce((s, u) => s + u.w, 0) || SIBLING_GAP;
-    let ckx = parentMidX - kidsTotalW / 2; const kidIds = [];
+    /* 這排子女落在別人已經佔著的位置時（例如母親的第二段關係，子女正好落在
+       她第一段關係的孩子身上），整組往右挪到不重疊為止。只看自動排版的節點
+       （N），不看使用者拖過的座標，才不會一拖別人、這組就跟著跳。 */
+    const rowObstacles = N.filter(n => Math.abs(n.dy - kidsY) < SZ);
+    const symbolXs = [];
+    { let x0 = parentMidX - kidsTotalW / 2;
+      kidUnits.forEach(ku => {
+        const mid = x0 + ku.w / 2;
+        if (ku.isMarried) symbolXs.push(mid - COUPLE_GAP / 2, mid + COUPLE_GAP / 2); else symbolXs.push(mid);
+        x0 += ku.w;
+      }); }
+    let shift = 0;
+    for (let t = 0; t < 30; t++) {
+      const hit = rowObstacles.filter(o => symbolXs.some(x => Math.abs(x + shift - o.dx) < SZ + 16));
+      if (hit.length === 0) break;
+      shift = Math.max(...hit.map(o => o.dx)) + SZ + 16 - Math.min(...symbolXs);
+    }
+    const kidsMidX = parentMidX + shift;
+    let ckx = kidsMidX - kidsTotalW / 2; const kidIds = [];
     kidUnits.forEach((ku, ki) => {
       const kidId = `${lnk.id}_c${ki}`, midU = ckx + ku.w / 2;
       if (ku.isMarried) {
-        const lx = kidUnits.length === 1 ? parentMidX - COUPLE_GAP / 2 : midU - COUPLE_GAP / 2;
-        const rx = kidUnits.length === 1 ? parentMidX + COUPLE_GAP / 2 : midU + COUPLE_GAP / 2;
+        const lx = kidUnits.length === 1 ? kidsMidX - COUPLE_GAP / 2 : midU - COUPLE_GAP / 2;
+        const rx = kidUnits.length === 1 ? kidsMidX + COUPLE_GAP / 2 : midU + COUPLE_GAP / 2;
         const sid = `${lnk.id}_s${ki}`, cmx = (lx + rx) / 2;
         N.push({ id: kidId, gender: ku.gender, gen: 2, dx: lx, dy: kidsY, label: getRelativeTitle(ku.gender, ki, lnk.kidsCfg), isExt: true });
         N.push({ id: sid, gender: ku.gender === 'M' ? 'F' : 'M', gen: 2, dx: rx, dy: kidsY, label: '配偶', isExt: true });

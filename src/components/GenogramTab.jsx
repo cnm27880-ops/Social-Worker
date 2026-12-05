@@ -557,21 +557,25 @@ const GenogramTab = ({
      夫妻共同的那一格——兩格並排會擠在一起，也很少需要。 */
   const childZones = useMemo(() => {
     if (!drag) return [];
-    if (drag.isFree) {
-      if (!canBeChild(freeNodes.find(fn => fn.id === drag.id))) return [];
-    } else {
-      /* 主家系的人：只有「還沒有父母」的才能放——配偶（s0…）、第一代父母。
-         這樣才畫得出配偶的原生家庭、案主的祖父母。已經放過子女區的可以改放。
-         有父母的第二、三代是填表產生的，親子關係由表格決定，不給拖走。 */
-      const viaZone = childLinks.some(cl => cl.childId === drag.id);
-      const hasParents = lines.some(ln => ln.type === 'pc' && ln.kids.includes(drag.id));
-      if (hasParents && !viaZone) return [];
-    }
+    /* 自由擴充的人要先是人形；主家系的人（含已經有父母的第二、三代）都能放——
+       放進去是「另一對父母」，原本那條親子線照舊，例如母親第二段關係生的孩子。
+       他自己的親生父母那一格不給（見下面的 ownParentKeys）。 */
+    if (drag.isFree && !canBeChild(freeNodes.find(fn => fn.id === drag.id))) return [];
+    // 表格決定的原生父母（不含放進子女區才掛上去的）：這一格不必再給
+    const ownParentKeys = new Set();
+    lines.forEach(ln => {
+      if (ln.type !== 'pc' || ln.isExt || !ln.kids.includes(drag.id)) return;
+      if (ln.pa === ln.pb) { ownParentKeys.add(`p:${ln.pa}`); return; }
+      marriageLineSegs.forEach(sg => {
+        if ((sg.a === ln.pa && sg.b === ln.pb) || (sg.a === ln.pb && sg.b === ln.pa)) ownParentKeys.add(`l:${sg.id}`);
+      });
+    });
     const married = new Set(marriageLineSegs.flatMap(sg => [sg.a, sg.b]));
     const singles = allNodeIds.filter(id => !married.has(id));
     return dropZones({
       draggedId: drag.id, couples: marriageLineSegs, singles, posOf: pos, radius: R,
       blocked: descendantsOf(lines, drag.id),
+      skipKeys: ownParentKeys,
       barYOf: (c) => marriageGeom(pos(c.a), pos(c.b), lineStyle).barY,
     });
     // 只在開始拖的那一刻算一次：拖曳中別人不會動，被拖的人自己不在清單裡
@@ -1440,7 +1444,14 @@ const GenogramTab = ({
                 /* 放進子女區才連上的子女：他那一段豎線可以雙擊解除（跟其他關係線
                    一樣雙擊刪除，Ctrl+Z 可還原）。填表產生的子女不給刪——那要回左側
                    面板改人數。透明的粗線只負責好點，畫面上看不到。 */
-                const cl = childLinks.find(c => c.childId === ln.kids[j]);
+                /* 這個人可能同時掛在兩對父母底下（表格決定的那對＋放進子女區的另一對）：
+                   只有「放進子女區的那一對」這一段才能雙擊解除，別把原本那條也當成可刪的。 */
+                const cl = childLinks.find(c => {
+                  if (c.childId !== ln.kids[j]) return false;
+                  if (c.parentId) return ln.pa === c.parentId && ln.pb === c.parentId;
+                  const sg = marriageLineSegs.find(x => x.id === c.lineId);
+                  return !!sg && ((sg.a === ln.pa && sg.b === ln.pb) || (sg.a === ln.pb && sg.b === ln.pa));
+                });
                 if (cl) els.push(
                   <line key={`${ln.id}-hit${j}`} className={NO_EXPORT} x1={kp.x} y1={barY} x2={kp.x} y2={kp.y - R}
                         stroke="transparent" strokeWidth="12" style={{ cursor: 'pointer' }}
