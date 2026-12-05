@@ -61,3 +61,35 @@ describe('buildFamily 第三代多胞胎', () => {
     expect(nodes.filter(n => n.gen === 2).every(n => n.isMulti === false)).toBe(true);
   });
 });
+
+describe('buildFamily 擴充關係的子女避開既有成員', () => {
+  const cfg = [
+    { gender: 'F', partner: 'none', g3Str: '' },
+    { gender: 'M', partner: 'none', g3Str: '' },
+  ];
+  const base = () => buildFamily({ gen2Cfg: cfg });
+  const link = (kidsCfg) => ({ id: 'l1', sourceId: 'mo', targetId: 'f1', status: 'cohab', kidsStr: '男', kidsCfg });
+
+  it('子女正好落在第二代的位置時往右挪開，不疊在一起', () => {
+    const mo = base().nodes.find(n => n.id === 'mo');
+    const freeNodes = [{ id: 'f1', gender: 'M', x: mo.dx + 70, y: mo.dy }];
+    const { nodes } = buildFamily({
+      gen2Cfg: cfg, freeNodes,
+      customLinks: [link([{ gender: 'M', partner: 'none', g3Str: '' }])],
+    });
+    const kid = nodes.find(n => n.id === 'l1_c0');
+    const sibs = nodes.filter(n => n.gen === 1);
+    sibs.forEach(s => expect(Math.abs(kid.dx - s.dx)).toBeGreaterThanOrEqual(36));
+    expect(kid.dy).toBe(sibs[0].dy);
+  });
+
+  it('沒有擋到任何人時，位置仍是兩位家長的中點正下方（跟以前一樣）', () => {
+    const freeNodes = [{ id: 'f1', gender: 'M', x: 900, y: 80 }];
+    const mo = base().nodes.find(n => n.id === 'mo');
+    const { nodes } = buildFamily({
+      gen2Cfg: cfg, freeNodes,
+      customLinks: [link([{ gender: 'M', partner: 'none', g3Str: '' }])],
+    });
+    expect(nodes.find(n => n.id === 'l1_c0').dx).toBe((mo.dx + 900) / 2);
+  });
+});
