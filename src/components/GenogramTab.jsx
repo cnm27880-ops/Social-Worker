@@ -25,6 +25,7 @@ import {
 import { displayAge, currentRocYear, parseAgeInput } from '../utils/age';
 import { newId } from '../utils/ids';
 import { confirmDialog } from '../utils/dialog';
+import { placePartner } from '../utils/partnerPlacement';
 import { setChildLink, dropChildLinks, childRestPos, dropZones, hitZone, descendantsOf } from '../utils/childLinks';
 import { buildFamily } from '../utils/familyLayout';
 import { cycleOnClick, wheelRef } from '../utils/statusBadge';
@@ -783,11 +784,22 @@ const GenogramTab = ({
             const draggedIsAnnotation = STANDALONE_TYPES.includes(draggedNode.type);
             const newLinkType = draggedIsEco ? 'eco' : draggedIsAnnotation ? 'annotation' : undefined;
             setCustomLinks(prev => [...prev, { id: newId('l_'), sourceId: closestId, targetId: drag.id, ...(newLinkType ? { type: newLinkType } : {}), status: 'married', kidsStr: '', kidsCfg: [] }]);
-            // Push freeNode away to prevent overlap
+            // 把新放的符號推開，免得疊在對方身上
             const tp = pos(closestId);
-            const angle = Math.atan2(dp.y - tp.y, dp.x - tp.x);
-            const pushDist = 70;
-            setFreeNodes(prev => prev.map(fn => fn.id === drag.id ? { ...fn, x: tp.x + Math.cos(angle) * pushDist, y: tp.y + Math.sin(angle) * pushDist } : fn));
+            if (newLinkType) {
+              // 生態圖、三角、寵物：沿著放開的方向推開
+              const angle = Math.atan2(dp.y - tp.y, dp.x - tp.x);
+              const pushDist = 70;
+              setFreeNodes(prev => prev.map(fn => fn.id === drag.id ? { ...fn, x: tp.x + Math.cos(angle) * pushDist, y: tp.y + Math.sin(angle) * pushDist } : fn));
+            } else {
+              /* 伴侶：排在對方同一排，避開原配偶與孫輩（見 utils/partnerPlacement.js） */
+              const obstacles = [
+                ...nodes.filter(n => n.id !== closestId).map(n => pos(n.id)),
+                ...freeNodes.filter(fn => fn.id !== drag.id && fn.id !== closestId).map(fn => ({ x: fn.x, y: fn.y })),
+              ];
+              const at = placePartner({ target: tp, dropX: dp.x, obstacles, size: SZ });
+              setFreeNodes(prev => prev.map(fn => fn.id === drag.id ? { ...fn, ...at } : fn));
+            }
           }
         }
       }
