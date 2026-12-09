@@ -114,12 +114,20 @@ export const buildFamily = ({
         if (ku.isMarried) symbolXs.push(mid - COUPLE_GAP / 2, mid + COUPLE_GAP / 2); else symbolXs.push(mid);
         x0 += ku.w;
       }); }
-    let shift = 0;
-    for (let t = 0; t < 30; t++) {
-      const hit = rowObstacles.filter(o => symbolXs.some(x => Math.abs(x + shift - o.dx) < SZ + 16));
-      if (hit.length === 0) break;
-      shift = Math.max(...hit.map(o => o.dx)) + SZ + 16 - Math.min(...symbolXs);
-    }
+    // 往右、往左各找一個不重疊的位置，挑挪得比較少的（一樣近就往離父母中點較遠的伴侶那一側）
+    const clearShift = (dir) => {
+      let sh = 0;
+      for (let t = 0; t < 30; t++) {
+        const hit = rowObstacles.filter(o => symbolXs.some(x => Math.abs(x + sh - o.dx) < SZ + 16));
+        if (hit.length === 0) return sh;
+        sh = dir > 0
+          ? Math.max(...hit.map(o => o.dx)) + SZ + 16 - Math.min(...symbolXs)
+          : Math.min(...hit.map(o => o.dx)) - SZ - 16 - Math.max(...symbolXs);
+      }
+      return sh;
+    };
+    const sR = clearShift(1), sL = clearShift(-1);
+    const shift = Math.abs(sL) < Math.abs(sR) ? sL : sR;
     const kidsMidX = parentMidX + shift;
     let ckx = kidsMidX - kidsTotalW / 2; const kidIds = [];
     kidUnits.forEach((ku, ki) => {
@@ -144,6 +152,18 @@ export const buildFamily = ({
       ckx += ku.w;
     });
     if (kidIds.length > 0) L.push({ id: `${lnk.id}_pc`, type: 'pc', pa: lnk.sourceId, pb: lnk.targetId, kids: kidIds, isExt: true });
+  });
+
+  /* 同一個人有兩段以上的關係各自生了孩子（再婚、前一段關係）時，每組子女的
+     手足橫線原本落在同一個高度，接在一起就像同一窩。第二組起依序往下挪一點，
+     分得出是不同的關係；第二對父母（pc-g1b）原本就有 barDrop，不重複算。 */
+  const unionCount = new Map();
+  L.forEach(ln => {
+    if (ln.type !== 'pc' || ln.barDrop) return;
+    const k = Math.max(unionCount.get(ln.pa) || 0, unionCount.get(ln.pb) || 0);
+    if (k > 0) ln.barDrop = 10 * k;
+    unionCount.set(ln.pa, k + 1);
+    unionCount.set(ln.pb, k + 1);
   });
 
   // 自由擴充的成員掛到某條婚姻線底下（子女）：併進那對夫妻的親子線
