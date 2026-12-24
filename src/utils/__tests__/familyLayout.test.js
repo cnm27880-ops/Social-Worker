@@ -93,3 +93,19 @@ describe('buildFamily 擴充關係的子女避開既有成員', () => {
     expect(nodes.find(n => n.id === 'l1_c0').dx).toBe((mo.dx + 900) / 2);
   });
 });
+
+describe('buildFamily 同一個人兩段關係的子女橫線', () => {
+  it('案主有自己的配偶與子女，再加一段關係的子女：第二組橫線往下挪', () => {
+    const { lines } = buildFamily({
+      gen2Cfg: [{ gender: 'M', partner: 'married', g3Str: '男女' }],
+      freeNodes: [{ id: 'f1', gender: 'F', x: 20, y: 160 }],
+      customLinks: [{ id: 'l1', sourceId: 'c0', targetId: 'f1', status: 'divorced', kidsStr: '男', kidsCfg: [{ gender: 'M', partner: 'none', g3Str: '' }] }],
+    });
+    expect(lines.find(l => l.id === 'pc-c0').barDrop).toBeUndefined();
+    expect(lines.find(l => l.id === 'l1_pc').barDrop).toBe(10);
+  });
+  it('只有一段關係的人不受影響', () => {
+    const { lines } = buildFamily({ gen2Cfg: [{ gender: 'M', partner: 'married', g3Str: '男女' }] });
+    expect(lines.every(l => !l.barDrop)).toBe(true);
+  });
+});
