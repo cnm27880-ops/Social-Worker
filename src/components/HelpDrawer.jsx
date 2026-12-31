@@ -199,7 +199,7 @@ const HelpDrawer = ({ open, onClose }) => {
               中途想重來按 <kbd>Esc</kbd> 清掉。範圍線預設是虛線，可以改成實線。
             </p>
             <p>
-              所有套用都可以用 <kbd>Ctrl</kbd>＋<kbd>Z</kbd> 復原。
+              所有套用都可以用 <kbd>Ctrl</kbd>＋<kbd>Z</kbd> 或畫布左上角的復原鈕復原。
             </p>
           </section>
 

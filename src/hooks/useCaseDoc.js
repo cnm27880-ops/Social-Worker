@@ -42,11 +42,11 @@ export function useCaseDoc() {
   const [doc, setDocRaw] = useState(() => ({ ...INITIAL_DOC }));
 
   /* --- 歷史堆疊 ---
-   * 放在 ref 而不是 state：復原/重做只透過鍵盤觸發，沒有需要跟著堆疊
-   * 深度重繪的 UI（原本有一組按鈕要顯示 disabled，計數器是為它們存在的）。
-   * setDocRaw 本身就會觸發重繪，不需要額外的版本計數器。 */
+   * 堆疊本身放在 ref；另外用 canUndo 這個 state 讓畫布上的復原鈕知道
+   * 現在有沒有東西可以復原（手機沒有 Ctrl+Z）。 */
   const past = useRef([]);
   const future = useRef([]);
+  const [canUndo, setCanUndo] = useState(false);
 
   const prevDoc = useRef(doc);
   const skipHistory = useRef(false);
@@ -85,6 +85,7 @@ export function useCaseDoc() {
       past.current.push(prevDoc.current);
       if (past.current.length > MAX_HISTORY) past.current.shift();
       future.current = [];
+      setCanUndo(true);
     }
 
     lastCommit.current = { at: now, key };
@@ -140,6 +141,7 @@ export function useCaseDoc() {
   const undo = useCallback(() => {
     if (!past.current.length) return;
     const prev = past.current.pop();
+    setCanUndo(past.current.length > 0);
     future.current.push(prevDoc.current);
     skipHistory.current = true;
     lastCommit.current = { at: 0, key: null };
@@ -150,6 +152,7 @@ export function useCaseDoc() {
     if (!future.current.length) return;
     const next = future.current.pop();
     past.current.push(prevDoc.current);
+    setCanUndo(true);
     skipHistory.current = true;
     lastCommit.current = { at: 0, key: null };
     setDocRaw(next);
@@ -208,6 +211,7 @@ export function useCaseDoc() {
   const clearHistory = useCallback(() => {
     past.current = [];
     future.current = [];
+    setCanUndo(false);
     lastCommit.current = { at: 0, key: null };
   }, []);
 
@@ -403,6 +407,8 @@ export function useCaseDoc() {
     doc,
     setField,
     patchDoc,
+    undo,
+    canUndo,
     toggleNodeAttr,
     toggleLineAttr: toggleLineAttrCb,
     clearNodeAttrs: clearNodeAttrsCb,

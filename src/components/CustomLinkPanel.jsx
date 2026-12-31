@@ -1,4 +1,5 @@
-import { G2_STATUSES, G2_LABELS, parseGenders, getRelativeTitle } from '../utils/helpers';
+import { G2_STATUSES, G2_LABELS, parseGenders, caretCount, getRelativeTitle } from '../utils/helpers';
+import { alignKids, remapExtKidKeys, remapExtG3Keys } from '../utils/caseDoc';
 import { SYMBOL_MAP } from '../utils/symbols';
 import { cycleOnClick, wheelRef } from '../utils/statusBadge';
 import { STANDALONE_TYPES, isPlainLink, LINK_STYLES, LINK_STYLE_LABELS, LINK_STYLE_HINTS, linkStyleOf } from '../utils/standalone';
@@ -15,8 +16,30 @@ const CUSTOM_LINK_LABELS = { married: '已婚', cohab: G2_LABELS.cohab, divorced
 
 const CustomLinkPanel = ({
   customLinks, setCustomLinks, nodes, freeNodes, updateCustomLink, deleteCustomLink,
-  childLinks = [], marriageLineSegs = [], removeChildLink,
+  childLinks = [], marriageLineSegs = [], removeChildLink, doc, patchDoc,
 }) => {
+  /* 子女、第三代改人數時，已歿標記、年齡、備註要跟著人走（不是跟著「第幾個」）。
+     一次寫進文件，復原時也是一步回到底。 */
+  const changeKids = (lnk, val, caret) => {
+    const gs = parseGenders(val);
+    const newToOld = alignKids((lnk.kidsCfg || []).map(k => k.gender), gs, caret);
+    const kidsCfg = gs.map((g, i) => (newToOld[i] >= 0 ? lnk.kidsCfg[newToOld[i]] : { gender: g, partner: 'none', g3Str: '' }));
+    const patch = remapExtKidKeys(doc, lnk.id, newToOld);
+    patchDoc({
+      ...patch,
+      customLinks: patch.customLinks.map(l => (l.id === lnk.id ? { ...l, kidsStr: val, kidsCfg } : l)),
+    }, `kids_${lnk.id}`);
+  };
+  const changeKidG3 = (lnk, ki, val, caret) => {
+    const newToOld = alignKids(parseGenders(lnk.kidsCfg[ki].g3Str), parseGenders(val), caret);
+    const patch = remapExtG3Keys(doc, lnk.id, ki, newToOld);
+    patchDoc({
+      ...patch,
+      customLinks: patch.customLinks.map(l => (l.id === lnk.id
+        ? { ...l, kidsCfg: l.kidsCfg.map((k, idx) => (idx === ki ? { ...k, g3Str: val } : k)) }
+        : l)),
+    }, `g3_${lnk.id}_${ki}`);
+  };
   const nodeById = (id) => nodes.find(n => n.id === id) || freeNodes.find(n => n.id === id);
   // 只列出婚姻線還在的親子關係；線被刪掉的那些畫布上本來就不畫
   const shownChildLinks = childLinks
@@ -73,12 +96,7 @@ const CustomLinkPanel = ({
             {!isSpecialLink && (
               <>
                 <div style={{ marginTop: '4px' }}>
-                  <input type="text" value={lnk.kidsStr || ''} onChange={e => {
-                    const val = e.target.value;
-                    const gs = parseGenders(val);
-                    const newKidsCfg = gs.map((g, i) => (lnk.kidsCfg?.[i]?.gender === g) ? lnk.kidsCfg[i] : { gender: g, partner: 'none', g3Str: '' });
-                    setCustomLinks(prev => prev.map(l => l.id === lnk.id ? { ...l, kidsStr: val, kidsCfg: newKidsCfg } : l));
-                  }} placeholder="子代 (例: 男女 或 MF 或 12)" style={{ width: '100%', fontSize: '12px' }} />
+                  <input type="text" value={lnk.kidsStr || ''} onChange={e => changeKids(lnk, e.target.value, caretCount(e.target))} placeholder="子代 (例: 男女 或 MF 或 12)" style={{ width: '100%', fontSize: '12px' }} />
                 </div>
                 {lnk.kidsCfg && lnk.kidsCfg.length > 0 && (
                   <div style={{ marginTop: '6px', paddingLeft: '8px', borderLeft: '2px solid #e2e8f0' }}>
@@ -97,7 +115,7 @@ const CustomLinkPanel = ({
                         {kc.partner !== 'none' && (
                           <div className="gen3-block">
                             <label>↳ 第三代 (例: 男/女 或 M/F 或 1/2)</label>
-                            <input type="text" value={kc.g3Str || ''} onChange={e => setCustomLinks(prev => prev.map(l => l.id === lnk.id ? { ...l, kidsCfg: l.kidsCfg.map((k, idx) => idx === ki ? { ...k, g3Str: e.target.value } : k) } : l))} />
+                            <input type="text" value={kc.g3Str || ''} onChange={e => changeKidG3(lnk, ki, e.target.value, caretCount(e.target))} />
                           </div>
                         )}
                       </div>

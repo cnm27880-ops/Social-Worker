@@ -4,7 +4,7 @@ import {
   G2_STATUSES, G2_LABELS, G1_STATUSES, G1_LABELS, P2_TYPES, P2_LABELS,
   TEXT_DIRS, TEXT_DIR_LABELS,
   LINE_STYLES, LINE_STYLE_LABELS, LINE_WIDTHS, marriageGeom,
-  parseGenders, getSmoothPath, getRelativeTitle, getGen2Title,
+  parseGenders, caretCount, getSmoothPath, getRelativeTitle, getGen2Title,
   computeMainLayout, centeredG1
 } from '../utils/helpers';
 import CaseBar from './CaseBar';
@@ -44,7 +44,7 @@ import {
   trianglePath, triangleCrossLines,
   zigzagPoints, gapSegments, doubleLineSegments, hatchSegments, distToSegment, DISTANT_DASH,
 } from '../utils/symbols';
-import { INITIAL_DOC, alignGen2, remapGen2Keys } from '../utils/caseDoc';
+import { INITIAL_DOC, alignKids, remapGen2Keys, remapG3Keys } from '../utils/caseDoc';
 
 const EXT_COLOR_MODES = ['black', 'blue'];
 const EXT_COLOR_LABELS = { black: '一般', blue: '編輯' };
@@ -53,7 +53,7 @@ const EXT_COLOR_LABELS = { black: '一般', blue: '編輯' };
 const BG_HANDLES = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
 
 const GenogramTab = ({
-  doc, setField, patchDoc, toggleNodeAttr, toggleLineAttr, clearNodeAttrs, clearLineAttr,
+  doc, setField, patchDoc, undo, canUndo, toggleNodeAttr, toggleLineAttr, clearNodeAttrs, clearLineAttr,
   cases, activeCaseId, activeCase, isSaved,
   switchCase, saveCase, renameCase, deleteCase, exportCase, importCase,
     updateCaseMeta, duplicateCase, backupAll, lastBackupAt,
@@ -242,9 +242,9 @@ const GenogramTab = ({
   /* 子女清單變動：先把新舊索引對位，再讓每個人的設定與所有以索引為 key 的
      資料（標記、年齡、座標、同住、案主、家屬備註）跟著自己搬家。少了這一步，
      在最前面插一個人就會讓後面每個人的已歿標記與備註各自跟錯人。 */
-  const onGen2Change = (val) => {
+  const onGen2Change = (val, caret) => {
     const gs = parseGenders(val);
-    const newToOld = alignGen2(gen2Cfg.map(c => c.gender), gs);
+    const newToOld = alignKids(gen2Cfg.map(c => c.gender), gs, caret);
     const nextCfg = gs.map((g, i) => {
       const from = newToOld[i];
       return from >= 0 && gen2Cfg[from]
@@ -255,11 +255,15 @@ const GenogramTab = ({
   };
 
   const changePartner = (i, status) => applyGen2Cfg(gen2Cfg.map((d, j) => j === i ? { ...d, partner: status, g3Str: status === 'none' ? '' : d.g3Str, g3Multi: status === 'none' ? [] : d.g3Multi } : d));
-  /* 第三代的多胞胎勾選（g3Multi）跟 g3Str 的每個字一一對應。改人數時照位置
-     保留舊的勾選，多出來的預設不勾、被刪掉的跟著丟掉。 */
-  const setG3 = (i, v) => applyGen2Cfg(gen2Cfg.map((d, j) => j === i
-    ? { ...d, g3Str: v, g3Multi: parseGenders(v).map((_, k) => !!d.g3Multi?.[k]) }
-    : d));
+  /* 第三代改人數時跟第二代一樣要先對位：已歿、年齡、多胞胎勾選（g3Multi）
+     都是照「第幾個」存的，在前面插一個人，不搬就會跟錯人。 */
+  const setG3 = (i, v, caret) => {
+    const newToOld = alignKids(parseGenders(gen2Cfg[i].g3Str), parseGenders(v), caret);
+    const nextCfg = gen2Cfg.map((d, j) => j === i
+      ? { ...d, g3Str: v, g3Multi: newToOld.map(from => from >= 0 && !!d.g3Multi?.[from]) }
+      : d);
+    applyGen2Cfg(nextCfg, remapG3Keys(doc, i, newToOld));
+  };
   /* 第二代某位成員是否也連到第二對父母（p2 跟著 gen2Cfg 的那一格走，
      子女清單變動時 remapGen2Keys／alignGen2 會一起搬，不會跟錯人） */
   const toggleP2 = (i) => setGen2Cfg(p => p.map((d, j) => j === i ? { ...d, p2: !d.p2 } : d));
@@ -1000,7 +1004,7 @@ const GenogramTab = ({
                 連個案紀錄的填寫內容一起清掉：這兩頁是同一份個案的兩種呈現，
                 只清畫布會讓下一位個案沿用到上一位的身分別與家屬備註。 */}
             <button className="btn-action btn-danger" onClick={async () => {
-              if (!(await confirmDialog({ title: '確定重置？', message: '家系圖與個案紀錄都會清空，可用「復原」（Ctrl+Z）還原。', confirmText: '重置', danger: true }))) return;
+              if (!(await confirmDialog({ title: '確定重置？', message: '家系圖與個案紀錄都會清空，可按畫布左上角的復原鈕（或 Ctrl+Z）還原。', confirmText: '重置', danger: true }))) return;
               patchDoc({
                 gen2Str: '', gen2Cfg: [], indexId: null, cohabMembers: [], nodeAttrs: {}, lineAttrs: {},
                 parents2On: false,
@@ -1175,7 +1179,7 @@ const GenogramTab = ({
             <label>第二代子女順序</label>
             <InfoTip text="輸入「男/女」(中文)、「M/F」(英文) 或「1/2」(數字)，即時產生子代節點。每位子女右側的標籤可切換伴侶狀態：選「同居」會把兩人之間畫成虛線，交往中（沒住在一起）的伴侶也用它。" />
           </div>
-          <input type="text" value={gen2Str} onChange={e => onGen2Change(e.target.value)} placeholder="例：女女男男女 或 FFMMF 或 11221" />
+          <input type="text" value={gen2Str} onChange={e => onGen2Change(e.target.value, caretCount(e.target))} placeholder="例：女女男男女 或 FFMMF 或 11221" />
         </div>
         </>)}
 
@@ -1199,7 +1203,7 @@ const GenogramTab = ({
                 {c.partner !== 'none' && (
                   <div className="gen3-block">
                     <label>↳ 第三代 (例: 男/女 或 M/F 或 1/2)</label>
-                    <input type="text" value={c.g3Str} onChange={e => setG3(i, e.target.value)} />
+                    <input type="text" value={c.g3Str} onChange={e => setG3(i, e.target.value, caretCount(e.target))} />
                     {/* 相鄰且都勾了多胞胎的孫輩，畫布上會從同一點分岔（跟第二代一樣） */}
                     {parseGenders(c.g3Str).length >= 2 && (
                       <div className="g3-multi-row">
@@ -1306,6 +1310,7 @@ const GenogramTab = ({
 
         <CustomLinkPanel
           customLinks={customLinks} setCustomLinks={setCustomLinks}
+          doc={doc} patchDoc={patchDoc}
           nodes={nodes} freeNodes={freeNodes}
           updateCustomLink={updateCustomLink} deleteCustomLink={deleteCustomLink}
           childLinks={childLinks} marriageLineSegs={marriageLineSegs}
@@ -1320,16 +1325,24 @@ const GenogramTab = ({
             放在畫布角落而不是左側面板：面板那一排（案主／同住／年齡）已經剛好
             塞滿 276px，多一顆就會把年齡擠到下一行。這顆是 HTML 按鈕，不在
             <svg> 裡，下載的圖不會有它。 */}
-        {hasBirthYears && (
-          <div className="canvas-float">
+        <div className="canvas-float">
+          <button type="button" className="canvas-undo-btn" onClick={undo} disabled={!canUndo}
+                  title="復原（Ctrl+Z）" aria-label="復原">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+                 strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7" />
+              <path d="M3 3v5h5" />
+            </svg>
+          </button>
+          {hasBirthYears && (
             <button type="button" className="canvas-float-btn"
                     onClick={() => setAgeDisplay(ageDisplay === 'age' ? 'raw' : 'age')}
                     aria-pressed={ageDisplay === 'age'}
                     title={`民國生年換算成今年滿幾歲（今年民國 ${rocYear} 年 − 生年；只有年份，生日未到的人會多算 1 歲）。35、35y 這類本來就是年齡的不受影響，已歿成員也不換算。只改顯示，填的字不會變。`}>
               {ageDisplay === 'age' ? '⇄ 顯示生年' : '⇄ 生年換實歲'}
             </button>
-          </div>
-        )}
+          )}
+        </div>
         <svg ref={svgRef} width={svgW} height={svgH}
              onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp} onPointerCancel={onUp}
              onClick={(e) => {

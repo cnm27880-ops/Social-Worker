@@ -42,7 +42,7 @@ const App = () => {
 
   /* --- 案件文件：自動存檔 + 復原/重做的單一資料來源 --- */
   const {
-    doc, setField, patchDoc, toggleNodeAttr, toggleLineAttr, clearNodeAttrs, clearLineAttr,
+    doc, setField, patchDoc, undo, canUndo, toggleNodeAttr, toggleLineAttr, clearNodeAttrs, clearLineAttr,
     cases, activeCaseId, activeCase, isSaved,
     switchCase, saveCase, renameCase, deleteCase, exportCase, importCase,
     updateCaseMeta, duplicateCase, backupAll, lastBackupAt,
@@ -159,6 +159,8 @@ const App = () => {
           doc={doc}
           setField={setField}
           patchDoc={patchDoc}
+          undo={undo}
+          canUndo={canUndo}
           toggleNodeAttr={toggleNodeAttr}
           toggleLineAttr={toggleLineAttr}
           clearNodeAttrs={clearNodeAttrs}
