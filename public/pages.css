@@ -1,0 +1,62 @@
+/* 說明頁（guide / symbols / faq）共用樣式。顏色與圓角沿用 src/styles.css。 */
+:root {
+  --oat: #FDFBF7; --card: #FFF; --line: #D8D2C5; --line-soft: #E8E4D9;
+  --wash: #FAF8F3; --wash-warm: #F7F3EA; --ink: #2C2A29; --ink-mid: #3E3A37;
+  --ink-soft: #5E5850; --dust: #55687A; --dust-d: #42525F; --dust-w: #ECF0F3;
+  --r-card: 16px 4px 16px 4px; --r-sm: 8px 2px;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--oat); color: var(--ink);
+  font-family: 'Segoe UI', 'Microsoft JhengHei', system-ui, sans-serif;
+  font-size: 16px; line-height: 1.8; overflow-wrap: anywhere;
+}
+a { color: var(--dust-d); }
+.top { background: var(--card); border-bottom: 1px solid var(--line-soft); }
+.top-in {
+  max-width: 820px; margin: 0 auto; padding: 10px 16px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px;
+}
+.brand { font-weight: 700; text-decoration: none; color: var(--ink); margin-right: auto; }
+.brand b { color: var(--dust-d); font-size: 1.15rem; }
+.top nav { display: flex; flex-wrap: wrap; gap: 4px; }
+.top nav a { text-decoration: none; padding: 4px 12px; border-radius: var(--r-sm); color: var(--ink-mid); }
+.top nav a[aria-current="page"] { background: var(--wash-warm); font-weight: 700; }
+main { max-width: 820px; margin: 0 auto; padding: 24px 16px 40px; }
+h1 { font-size: 1.6rem; line-height: 1.4; margin: 0 0 8px; }
+h2 { font-size: 1.2rem; margin: 0 0 8px; }
+h3 { font-size: 1.02rem; margin: 18px 0 4px; }
+.lead { color: var(--ink-soft); margin: 0 0 20px; }
+section, .toc {
+  background: var(--card); border: 1px solid var(--line-soft);
+  border-radius: var(--r-card); padding: 18px 20px; margin: 0 0 16px;
+}
+.toc { background: var(--wash); }
+.toc ol, .toc ul { margin: 4px 0 0; }
+ul, ol { padding-left: 1.4em; margin: 8px 0; }
+p { margin: 8px 0; }
+.note { background: var(--dust-w); border-radius: var(--r-sm); padding: 8px 12px; font-size: .94rem; }
+kbd {
+  font: .85em/1 Consolas, monospace; background: var(--wash-warm);
+  border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px;
+}
+.btn {
+  display: inline-block; background: var(--dust); color: #fff; text-decoration: none;
+  padding: 8px 18px; border-radius: var(--r-sm); font-weight: 700;
+}
+table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+th, td { border-bottom: 1px solid var(--line-soft); padding: 8px 6px; text-align: left; vertical-align: middle; }
+th { color: var(--ink-soft); font-size: .9rem; font-weight: 700; }
+td.pic { width: 96px; }
+td.name { width: 7.5em; font-weight: 700; }
+td svg { display: block; }
+details { border-bottom: 1px solid var(--line-soft); padding: 6px 0; }
+summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+footer { max-width: 820px; margin: 0 auto; padding: 0 16px 32px; font-size: .9rem; color: var(--ink-soft); }
+footer a { margin-right: 14px; }
+@media (max-width: 480px) {
+  section, .toc { padding: 14px; }
+  td.pic { width: 80px; }
+  td.name { width: 5.5em; }
+}
