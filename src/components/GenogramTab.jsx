@@ -28,6 +28,7 @@ import { confirmDialog } from '../utils/dialog';
 import { placePartner } from '../utils/partnerPlacement';
 import { setChildLink, dropChildLinks, childRestPos, dropZones, hitZone, descendantsOf } from '../utils/childLinks';
 import { buildFamily } from '../utils/familyLayout';
+import { followLayout } from '../utils/followLayout';
 import { cycleOnClick, wheelRef } from '../utils/statusBadge';
 import {
   STANDALONE_TYPES, standaloneRadius, diamondPath, diamondEdge,
@@ -223,14 +224,17 @@ const GenogramTab = ({
   /* 第二代的人數／配偶／第三代一變動，整排子女的寬度就跟著變，父母原本停的
    * 位置就不再是正中央。這裡把「改第二代」與「父母重新置中」寫成同一次更新：
    * 一來位置自動跟上不用每次手動拉，二來復原（Ctrl+Z）是一步回到底。 */
-  const applyGen2Cfg = (nextCfg, patch = {}) => {
-    /* patch 可能自己帶了一份搬遷過的 positions（見 onGen2Change）。置中要
-       算在那一份上面，否則下面補 fa/mo 時會用舊的整包蓋回去。 */
-    const basePositions = patch.positions ?? positions;
+  const applyGen2Cfg = (nextCfg, patch = {}, newToOld) => {
+    /* patch 可能自己帶了一份搬遷過的 positions（見 onGen2Change）。要算在
+       那一份上面，否則下面補 fa/mo 時會用舊的整包蓋回去。 */
+    const startPositions = patch.positions ?? positions;
+    // 先讓拖過的第二、三代跟著新排版走，父母再依他們的實際位置置中
+    const basePositions = followLayout({ oldCfg: gen2Cfg, nextCfg, newToOld, positions: startPositions });
     const g1 = centeredG1(basePositions, nextCfg);
     patchDoc({
       ...patch,
       gen2Cfg: nextCfg,
+      ...(basePositions !== startPositions ? { positions: basePositions } : {}),
       ...(g1 ? { positions: { ...basePositions, fa: g1.fa, mo: g1.mo } } : {}),
     }, 'gen2cfg');
   };
@@ -247,7 +251,7 @@ const GenogramTab = ({
         ? gen2Cfg[from]
         : { gender: g, partner: 'none', g3Str: '', isMulti: false };
     });
-    applyGen2Cfg(nextCfg, { gen2Str: val, ...remapGen2Keys(doc, newToOld) });
+    applyGen2Cfg(nextCfg, { gen2Str: val, ...remapGen2Keys(doc, newToOld) }, newToOld);
   };
 
   const changePartner = (i, status) => applyGen2Cfg(gen2Cfg.map((d, j) => j === i ? { ...d, partner: status, g3Str: status === 'none' ? '' : d.g3Str, g3Multi: status === 'none' ? [] : d.g3Multi } : d));
@@ -632,6 +636,12 @@ const GenogramTab = ({
       return;
     }
     if (!drag) return;
+    /* 抖動不算拖（跟上面文字方塊同理）：手指點一下常會晃幾個像素，算成拖曳的話
+       這個人的座標就被寫死、不再自動排版，那次點擊也會被吃掉。 */
+    if (!nodeDragMoved.current) {
+      const slack = e.pointerType === 'touch' ? 8 : 3;
+      if (Math.hypot(sp.x - drag.ox - drag.start.x, sp.y - drag.oy - drag.start.y) < slack) return;
+    }
     nodeDragMoved.current = true;
 
     // 收集畫面上「所有」節點的最新座標，作為全域磁吸的對象
