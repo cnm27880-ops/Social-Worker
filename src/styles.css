@@ -1150,6 +1150,17 @@ input::placeholder, textarea::placeholder { color: var(--ink-faint); font-weight
 }
 .canvas-float-btn:hover { background: var(--wash); }
 .canvas-float-btn[aria-pressed="true"] { background: var(--sage-w); border-color: var(--sage-bd); color: var(--sage-d); }
+/* 復原鈕：只有圖示，放左上角；40px 讓手指按得到。 */
+.canvas-undo-btn {
+  position: absolute; left: 10px; top: 0;
+  width: 40px; height: 40px; padding: 0; border-radius: 50%; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--teal-bd, var(--line)); background: var(--card);
+  color: var(--ink-mid); box-shadow: var(--shadow);
+  touch-action: manipulation;
+}
+.canvas-undo-btn:hover:not(:disabled) { background: var(--wash); }
+.canvas-undo-btn:disabled { opacity: 0.4; cursor: default; }
 .canvas-wrap svg {
   -webkit-touch-callout: none;
   -webkit-user-select: none; user-select: none;

@@ -87,6 +87,10 @@ export function parseGenders(str) {
   return out;
 }
 
+/* 輸入框游標前面有幾個人（子女欄改動時用來對位，見 caseDoc.js 的 alignKids） */
+export const caretCount = (input) =>
+  parseGenders(input.value.slice(0, input.selectionStart ?? input.value.length)).length;
+
 /* 主家系（第一代夫妻＋第二代子女）的自動排版幾何。
    畫布的版面計算與「父母置中」共用這一份，兩邊才不會各算各的中心點。 */
 export function computeMainLayout(gen2Cfg = []) {

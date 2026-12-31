@@ -236,32 +236,40 @@ export const alignGen2 = (oldGenders = [], newGenders = []) => {
 };
 
 /**
- * 依對位結果搬移文件裡所有以第二代索引為 key 的資料，回傳可直接餵給
- * patchDoc 的 patch。對不到的舊索引（人被刪掉了）連同資料一起丟棄。
- * 與第二代無關的 key（ml-g1、擴充連線的 id、擴充子代的 famExtras）原樣保留。
+ * 用輸入框的游標位置對位。只看性別序列時，在同性別的人旁邊插入或刪除是分不出
+ * 「哪一個才是新的」（「男」變「男男」兩種插法結果一樣）；剛打完字的游標正好
+ * 停在改動處，可以分得出來。游標給的資訊對不上（整段重打、貼上覆蓋）時，
+ * 退回 alignGen2。
+ * @param caret  改完之後，游標前面有幾個人
  */
-export const remapGen2Keys = (doc, newToOld) => {
+export const alignKids = (oldGenders = [], newGenders = [], caret = null) => {
+  const diff = newGenders.length - oldGenders.length;
+  if (caret !== null && diff !== 0) {
+    const at = diff > 0 ? caret - diff : caret; // 改動處的起點
+    const oldAfter = diff > 0 ? at : at - diff;
+    const newAfter = diff > 0 ? at + diff : at;
+    const same = (a, b) => a.length === b.length && a.every((g, i) => g === b[i]);
+    if (at >= 0 && oldAfter <= oldGenders.length && newAfter <= newGenders.length
+      && same(oldGenders.slice(0, at), newGenders.slice(0, at))
+      && same(oldGenders.slice(oldAfter), newGenders.slice(newAfter))) {
+      return newGenders.map((_, j) => {
+        if (j < at) return j;
+        return j < newAfter ? -1 : j - diff;
+      });
+    }
+  }
+  return alignGen2(oldGenders, newGenders);
+};
+
+const invert = (newToOld) => {
   const oldToNew = new Map();
   newToOld.forEach((oldIdx, newIdx) => { if (oldIdx >= 0) oldToNew.set(oldIdx, newIdx); });
+  return oldToNew;
+};
 
-  const mapId = (id) => {
-    if (typeof id !== 'string') return id;
-    let m;
-    if ((m = /^([cs])(\d+)$/.exec(id))) {
-      const to = oldToNew.get(Number(m[2]));
-      return to === undefined ? null : `${m[1]}${to}`;
-    }
-    if ((m = /^g(\d+)_(\d+)$/.exec(id))) {
-      const to = oldToNew.get(Number(m[1]));
-      return to === undefined ? null : `g${to}_${m[2]}`;
-    }
-    if ((m = /^ml-c(\d+)$/.exec(id))) {
-      const to = oldToNew.get(Number(m[1]));
-      return to === undefined ? null : `ml-c${to}`;
-    }
-    return id;
-  };
-
+/* 把文件裡所有「用人物／線的 id 當 key 或指向對方」的資料，照 mapId 換新 id。
+ * mapId 回傳 null 代表那個人被刪掉了，連同資料一起丟棄。 */
+const remapIds = (doc, mapId) => {
   const remapObj = (obj) => {
     const next = {};
     for (const [k, v] of Object.entries(obj || {})) {
@@ -271,22 +279,24 @@ export const remapGen2Keys = (doc, newToOld) => {
     return next;
   };
 
-  // famExtras：第二代的 key 是純數字，擴充子代的是 'lnk_c1' 這種字串
-  const famExtras = {};
-  for (const [k, v] of Object.entries(doc.famExtras || {})) {
-    if (/^\d+$/.test(k)) {
-      const to = oldToNew.get(Number(k));
-      if (to !== undefined) famExtras[to] = v;
-    } else {
-      famExtras[k] = v;
-    }
+  /* 擴充連線（第二段關係、生態圖…）的兩端也是指向人的 id。漏掉這裡的話，
+     前面插一個手足，那段關係就掛到新的人身上。一端的人被刪掉，整條拿掉，
+     掛在那條線底下的子女也一起放開。 */
+  const dropped = new Set();
+  const customLinks = [];
+  for (const l of doc.customLinks || []) {
+    const sourceId = mapId(l.sourceId), targetId = mapId(l.targetId);
+    if (sourceId === null || targetId === null) dropped.add(l.id);
+    else if (sourceId === l.sourceId && targetId === l.targetId) customLinks.push(l);
+    else customLinks.push({ ...l, sourceId, targetId });
   }
 
   return {
     nodeAttrs: remapObj(doc.nodeAttrs),
     positions: remapObj(doc.positions),
     ages: remapObj(doc.ages),
-    // 掛在第二代婚姻線（ml-c0…）底下的子女跟著那對夫妻走；夫妻被刪掉就解除
+    customLinks,
+    // 掛在某條婚姻線底下的子女跟著那對夫妻走；夫妻被刪掉就解除
     // 子女本身也可能是第二代的配偶（s0…）：放進岳父母子女區的那一位
     childLinks: (doc.childLinks || [])
       .map(cl => ({
@@ -294,8 +304,9 @@ export const remapGen2Keys = (doc, newToOld) => {
         childId: mapId(cl.childId),
         ...(cl.parentId ? { parentId: mapId(cl.parentId) } : { lineId: mapId(cl.lineId) }),
       }))
-      .filter(cl => cl.childId !== null && (cl.parentId !== undefined ? cl.parentId : cl.lineId) !== null),
-    // 綁在第二代身上的標籤跟著人走；人被刪掉就解開，留在原本的位置
+      .filter(cl => cl.childId !== null && (cl.parentId !== undefined ? cl.parentId : cl.lineId) !== null)
+      .filter(cl => !dropped.has(cl.lineId)),
+    // 綁在人身上的標籤跟著人走；人被刪掉就解開，留在原本的位置
     texts: (doc.texts || []).map(t => {
       if (!t.anchor) return t;
       const to = mapId(t.anchor.id);
@@ -303,10 +314,79 @@ export const remapGen2Keys = (doc, newToOld) => {
       return to === t.anchor.id ? t : { ...t, anchor: { ...t.anchor, id: to } };
     }),
     lineAttrs: remapObj(doc.lineAttrs),
-    famExtras,
     cohabMembers: (doc.cohabMembers || []).map(mapId).filter(Boolean),
     indexId: doc.indexId ? mapId(doc.indexId) : null,
   };
+};
+
+/* famExtras 的 key 不是節點 id（第二代是純數字），另外處理 */
+const remapExtras = (extras, mapKey) => {
+  const next = {};
+  for (const [k, v] of Object.entries(extras || {})) {
+    const nk = mapKey(k);
+    if (nk !== null) next[nk] = v;
+  }
+  return next;
+};
+
+/**
+ * 依對位結果搬移文件裡所有以第二代索引為 key 的資料，回傳可直接餵給
+ * patchDoc 的 patch。對不到的舊索引（人被刪掉了）連同資料一起丟棄。
+ * 與第二代無關的 key（ml-g1、擴充連線的 id、擴充子代的 famExtras）原樣保留。
+ */
+export const remapGen2Keys = (doc, newToOld) => {
+  const oldToNew = invert(newToOld);
+  const to = (idx) => (oldToNew.has(Number(idx)) ? oldToNew.get(Number(idx)) : null);
+  const mapId = (id) => {
+    if (typeof id !== 'string') return id;
+    let m;
+    if ((m = /^([cs])(\d+)$/.exec(id))) return to(m[2]) === null ? null : `${m[1]}${to(m[2])}`;
+    if ((m = /^g(\d+)_(\d+)$/.exec(id))) return to(m[1]) === null ? null : `g${to(m[1])}_${m[2]}`;
+    if ((m = /^ml-c(\d+)$/.exec(id))) return to(m[1]) === null ? null : `ml-c${to(m[1])}`;
+    return id;
+  };
+
+  return {
+    ...remapIds(doc, mapId),
+    // famExtras：第二代的 key 是純數字，擴充子代的是 'lnk_c1' 這種字串
+    famExtras: remapExtras(doc.famExtras, k => (/^\d+$/.test(k) ? to(k) : k)),
+  };
+};
+
+/** 第 gen2Idx 位第二代底下的第三代（g{i}_{j}）增減時的搬遷。 */
+export const remapG3Keys = (doc, gen2Idx, newToOld) => {
+  const oldToNew = invert(newToOld);
+  const prefix = `g${gen2Idx}_`;
+  return remapIds(doc, (id) => {
+    if (typeof id !== 'string' || !id.startsWith(prefix)) return id;
+    const j = Number(id.slice(prefix.length));
+    return oldToNew.has(j) ? `${prefix}${oldToNew.get(j)}` : null;
+  });
+};
+
+/* 擴充連線 linkId 底下的子代增減時：子女、其配偶、第三代、婚姻線、親子線
+ * 都用「第幾個子女」當 id，要整組跟著搬。 */
+export const remapExtKidKeys = (doc, linkId, newToOld) => {
+  const oldToNew = invert(newToOld);
+  const to = (idx) => (oldToNew.has(Number(idx)) ? oldToNew.get(Number(idx)) : null);
+  const mapId = (id) => {
+    if (typeof id !== 'string' || !id.startsWith(`${linkId}_`)) return id;
+    const m = /^(c|s|ml_c|pc_c|g)(\d+)(_\d+)?$/.exec(id.slice(linkId.length + 1));
+    if (!m) return id;
+    return to(m[2]) === null ? null : `${linkId}_${m[1]}${to(m[2])}${m[3] ?? ''}`;
+  };
+  return { ...remapIds(doc, mapId), famExtras: remapExtras(doc.famExtras, mapId) };
+};
+
+/** 擴充子代中第 kidIdx 位的子女（{linkId}_g{k}_{j}）增減時的搬遷。 */
+export const remapExtG3Keys = (doc, linkId, kidIdx, newToOld) => {
+  const oldToNew = invert(newToOld);
+  const prefix = `${linkId}_g${kidIdx}_`;
+  return remapIds(doc, (id) => {
+    if (typeof id !== 'string' || !id.startsWith(prefix)) return id;
+    const j = Number(id.slice(prefix.length));
+    return oldToNew.has(j) ? `${prefix}${oldToNew.get(j)}` : null;
+  });
 };
 
 /* ===========================================================================
