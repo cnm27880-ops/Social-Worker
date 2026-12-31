@@ -48,3 +48,22 @@ describe('followLayout', () => {
     expect(followLayout({ oldCfg: [F], nextCfg: [F, F], newToOld: [0, -1], positions })).toBe(positions);
   });
 });
+
+// 實際回報的情境：長子與他的孩子帶著舊座標，接著幫次子輸入四個子女
+describe('輸入次子的第三代時，長子一家不能卡在原位', () => {
+  const u = (g3Str) => ({ gender: 'M', partner: 'married', g3Str, isMulti: false });
+
+  it('夫妻不相疊、兩家的孩子不黏在一起', () => {
+    let cfg = [u('1'), u('')];
+    let pos = { c0: { x: 268, y: 160 }, g0_0: { x: 313, y: 240 } };
+    for (const g3 of ['1', '11', '111', '1111']) {
+      const next = [cfg[0], u(g3)];
+      pos = followLayout({ oldCfg: cfg, nextCfg: next, positions: pos });
+      cfg = next;
+    }
+    const nodes = buildFamily({ gen2Cfg: cfg }).nodes;
+    const at = (id) => pos[id]?.x ?? nodes.find(n => n.id === id).dx;
+    expect(at('s0') - at('c0')).toBeGreaterThanOrEqual(64);
+    expect(at('g1_0') - at('g0_0')).toBeGreaterThanOrEqual(100);
+  });
+});

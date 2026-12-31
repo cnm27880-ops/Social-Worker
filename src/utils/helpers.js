@@ -99,18 +99,23 @@ export function computeMainLayout(gen2Cfg = []) {
   });
   const totalW = units.reduce((s, u) => s + u.w, 0) || 200;
   const originX = Math.max(120, 420 - totalW / 2);
-  const fX = originX + totalW / 2 - COUPLE_GAP / 2;
-  const mX = originX + totalW / 2 + COUPLE_GAP / 2;
-  const parentMidX = (fX + mX) / 2;
+  const blockMidX = originX + totalW / 2;
   let cx = originX;
   const placed = units.map(u => {
     const midU = cx + u.w / 2;
-    const x = u.isMarried ? (units.length === 1 ? parentMidX : midU - COUPLE_GAP / 2) : midU;
+    // 只有一個子女時，子女放在整塊正中央，配偶接在右邊
+    const x = u.isMarried ? (units.length === 1 ? blockMidX : midU - COUPLE_GAP / 2) : midU;
     const spouseX = !u.isMarried ? null
-      : (units.length === 1 ? parentMidX + COUPLE_GAP : midU + COUPLE_GAP / 2);
+      : (units.length === 1 ? blockMidX + COUPLE_GAP : midU + COUPLE_GAP / 2);
     cx += u.w;
     return { ...u, x, spouseX, midU };
   });
+  /* 父母對齊「手足線」的中點（第一個到最後一個子女），不是整塊版面的中點。
+     配偶與孫輩會把某幾格撐寬，用整塊中點的話，子女往一邊移、父母卻停在原地。 */
+  const xs = placed.map(u => u.x);
+  const parentMidX = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : blockMidX;
+  const fX = parentMidX - COUPLE_GAP / 2;
+  const mX = parentMidX + COUPLE_GAP / 2;
   return { units: placed, totalW, originX, fX, mX, parentMidX };
 }
 
