@@ -38,6 +38,11 @@ const HelpDrawer = ({ open, onClose }) => {
 
         <div className="help-body">
           <section>
+            <p className="help-note">
+              完整圖文說明：<a href="./guide.html" target="_blank" rel="noopener">使用教學</a>｜
+              <a href="./symbols.html" target="_blank" rel="noopener">符號對照</a>｜
+              <a href="./faq.html" target="_blank" rel="noopener">常見問題</a>（在新分頁開啟，不影響畫到一半的圖）
+            </p>
             <p className="help-intro">
               <b>Geno-Link 線上家系圖網站</b>不僅是專業的家系圖繪製工具，亦支援<b>生態圖（Ecomap）繪製、家族樹系統圖與族譜圖譜建構</b>。專為社工、護理師、諮商心理師、輔導老師與長照個管師設計，能一鍵將家庭結構與家族樹轉換為個案紀錄文字與家庭評估報告。
             </p>
